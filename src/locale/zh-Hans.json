@@ -573,5 +573,19 @@
     "numberUnit10": "正",
     "numberUnit11": "载",
     "numberUnit12": "极"
+  },
+  "filter": {
+    "title": "筛选",
+    "includeTags": "包含标签",
+    "includeHint": "多个标签需同时满足，过滤由服务器完成；标签用小写和下划线，如 big_breasts。",
+    "excludeTags": "排除标签",
+    "excludeHint": "结果里命中任一标签就隐藏，只在本机过滤。",
+    "tagInvalid": "包含标签可能不存在，检查拼写（小写 + 下划线）",
+    "tagPlaceholder": "输入标签后回车，如 furry",
+    "add": "添加",
+    "apply": "应用",
+    "clear": "清空筛选",
+    "removeTag": "移除标签",
+    "hidden": "已隐藏 {count} 条"
   }
 }

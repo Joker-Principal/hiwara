@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import searchBar from '../../component/home/searchBar.vue';
 import cardButton from '../../component/cardButton.vue';
-import DateFilter from './DateFilter.vue';
+import FilterDrawer from '../FilterDrawer.vue';
+import FilterIcon from '../FilterIcon.vue';
+import { tagFilter, matchesTagFilter, tagIds } from '../../core/tagFilter';
 import { ref, computed, onActivated, watch, inject } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Swiper, SwiperSlide } from 'swiper/vue';
@@ -36,6 +38,7 @@ interface ListItem {
   likeNum: number;
   longNum: number;
   isR18: boolean;
+  tags: string[];
 }
 
 const videoList = ref<ListItem[][]>(Array.from({ length: tabArray.value.length }, () => []));
@@ -49,8 +52,16 @@ const loadMoreFailed = ref<boolean[]>(new Array(tabArray.value.length).fill(fals
 type ListState = 'failed' | 'empty' | 'loading' | 'success';
 const state = ref<ListState[]>(new Array(tabArray.value.length).fill('loading'));
 
+// 标签筛选：包含标签交给服务端按 AND 过滤，排除标签在本地过滤
+const filter = tagFilter();
+const hiddenCounts = ref<number[]>(new Array(tabArray.value.length).fill(0));
+const hasMorePages = ref<boolean[]>(new Array(tabArray.value.length).fill(true));
+
 // 全局时间筛选条件（对所有tab生效），格式：'2026' 或 '2026-1'，undefined表示全部年份
 const dateFilter = ref<string | undefined>(undefined);
+
+// 已应用的筛选条件数量（标签 + 日期），用于图标角标
+const filterCount = computed(() => filter.include.length + filter.exclude.length + (dateFilter.value ? 1 : 0));
 
 let showBeen = false;
 const homeTab = inject('isTab') as { value: 'video' | 'image' | 'subscribe' | 'forum' | 'my' };
@@ -136,16 +147,17 @@ function initGetVideoListData() {
     });
   }
 }
-// 刷新数据
+// 刷新数据：筛选条件对所有 tab 生效，全部重置，切到哪个 tab 再按需加载
 function refreshData() {
   const tabIndex = tabArray.value.findIndex(item => item.value === tab.value);
+  videoList.value = videoList.value.map(() => []);
+  page = new Array(tabArray.value.length).fill(0);
+  hiddenCounts.value = new Array(tabArray.value.length).fill(0);
+  hasMorePages.value = new Array(tabArray.value.length).fill(true);
+  listMore.value = new Array(tabArray.value.length).fill(false);
+  loadMoreFailed.value = new Array(tabArray.value.length).fill(false);
+  state.value = new Array(tabArray.value.length).fill('loading');
   if (tabIndex !== -1) {
-    // 清空当前 Tab 的数据
-    videoList.value[tabIndex] = [];
-    page[tabIndex] = 0;
-    listMore.value[tabIndex] = false;
-    loadMoreFailed.value[tabIndex] = false;
-    state.value[tabIndex] = 'loading';
     // 重新获取数据
     getVideoList(tabIndex).then((res) => {
       if (res.length > 0)
@@ -168,7 +180,10 @@ function handleErrorClick(index: number) {
 async function loadMoreData({ done }: any, index: number) {
   getVideoList(index).then((res) => {
     if (res.length > 0) done('ok');
-    else {
+    else if (hasMorePages.value[index]) {
+      // 这一页全被排除规则隐藏，但服务器还有下一页，继续允许滚动加载
+      done('ok');
+    } else {
       listMore.value[index] = true;
       done('empty');
     }
@@ -178,60 +193,69 @@ async function loadMoreData({ done }: any, index: number) {
   });
 }
 // 获取视频列表
-async function getVideoList(tabNum: number): Promise<any> {
+async function getVideoList(tabNum: number, attempt = 0): Promise<any> {
   try {
     const sort = tabArray.value[tabNum].value;
     const date = dateFilter.value; // 使用全局时间筛选条件
-    const res = await api_getVideoList(page[tabNum], sort, aiStore.value, date, undefined);
-    console.log(`获取视频列表 - Tab:${tabNum}, Page:${page[tabNum]}, Sort:${sort}, Date:${date}`);
-    // console.log(res);
-    if (res.ok) {
-      if (res.data.results && res.data.results.length > 0) {
-        const newVideos = res.data.results.map((item: any) => {
-          return {
-            id: item.id,
-            title: item.title,
-            img: item.file ? `https://i.iwara.tv/image/thumbnail/${item.file.id}/thumbnail-${String(item.thumbnail).padStart(2, '0')}.jpg` : 'file-loss',
-            author: item.user?.name || item.user?.username || 'Unknown',
-            time: item.createdAt,
-            viewNum: item.numViews || 0,
-            likeNum: item.numLikes || 0,
-            longNum: item.file?.duration ?? 0,
-            isR18: item.rating === 'ecchi' || item.rating === 'r18'
-          };
-        });
-        // 追加数据
-        videoList.value[tabNum] = [...videoList.value[tabNum], ...newVideos];
-        page[tabNum]++;
-        // 返回数据
-        return newVideos
-      } else {
-        // 返回空数组
-        return []
-      }
+    const include = filter.include;
+    const res = await api_getVideoList(page[tabNum], sort, aiStore.value, date, undefined, include);
+    console.log(`获取视频列表 - Tab:${tabNum}, Page:${page[tabNum]}, Sort:${sort}, Date:${date}, Include:${include.join(',')}`);
+    if (!res.ok) {
+      throw new Error(`状态码：${res.status}, 错误信息：${res.statusText}`);
     }
-    throw new Error(`状态码：${res.status}, 错误信息：${res.statusText}`);
+    const results = res.data.results;
+    if (!Array.isArray(results) || results.length === 0) {
+      hasMorePages.value[tabNum] = false;
+      return [];
+    }
+    const mapped = results.map((item: any) => {
+      return {
+        id: item.id,
+        title: item.title,
+        img: item.file ? `https://i.iwara.tv/image/thumbnail/${item.file.id}/thumbnail-${String(item.thumbnail).padStart(2, '0')}.jpg` : 'file-loss',
+        author: item.user?.name || item.user?.username || 'Unknown',
+        time: item.createdAt,
+        viewNum: item.numViews || 0,
+        likeNum: item.numLikes || 0,
+        longNum: item.file?.duration ?? 0,
+        isR18: item.rating === 'ecchi' || item.rating === 'r18',
+        tags: tagIds(item.tags)
+      };
+    });
+    const visible = mapped.filter((item: ListItem) =>
+      matchesTagFilter(item.tags, include, filter.exclude)
+    );
+    hiddenCounts.value[tabNum] += mapped.length - visible.length;
+    page[tabNum]++;
+    // 整页都被排除时继续取下一页，避免出现空页
+    if (visible.length === 0 && attempt < 3) {
+      return getVideoList(tabNum, attempt + 1);
+    }
+    // 追加数据
+    videoList.value[tabNum] = [...videoList.value[tabNum], ...visible];
+    // 返回数据
+    return visible;
   } catch (error) {
     console.error(`获取视频列表失败:`, error);
-    showShortToast('获取视频列表失败');
+    showShortToast(
+      filter.include.length > 0 ? t('filter.tagInvalid') : '获取视频列表失败'
+    );
     throw error;
   }
 }
 
-// 时间选择器组件引用
-const dateFilterRef = ref<InstanceType<typeof DateFilter> | null>(null);
+// 筛选抽屉引用
+const filterDrawerRef = ref<InstanceType<typeof FilterDrawer> | null>(null);
 
-// 打开时间选择器
-function openDateFilter() {
-  dateFilterRef.value?.openDrawer();
+// 打开筛选抽屉
+function openFilterDrawer() {
+  filterDrawerRef.value?.openDrawer();
 }
 
-// 时间选择器确认回调
-function handleDateConfirm(dateParam: string | undefined) {
-  console.log('视频 - 时间筛选变更:', dateParam);
-  // 设置全局时间筛选条件
+// 筛选确认回调：日期与标签都已写入状态，刷新全部 tab
+function handleFilterConfirm(dateParam: string | undefined) {
+  console.log('视频 - 筛选变更:', dateParam, '包含:', filter.include, '排除:', filter.exclude);
   dateFilter.value = dateParam;
-  // 刷新当前tab的数据
   refreshData();
 }
 
@@ -249,17 +273,17 @@ function handleDateConfirm(dateParam: string | undefined) {
             </v-tab>
           </v-tabs>
           
-          <!-- 触发按钮 -->
-          <div class="rigth" @click="openDateFilter">
-            <font-awesome-icon icon="fa-solid fa-align-right" />
+          <!-- 筛选入口 -->
+          <div class="rigth" :class="{ active: filter.active || filterCount > 0 }" @click="openFilterDrawer">
+            <FilterIcon :count="filterCount" />
           </div>
         </div>
         <v-divider></v-divider>
       </div>
     </div>
     
-    <!-- 时间筛选器组件 -->
-    <DateFilter ref="dateFilterRef" v-model="dateFilter" @confirm="handleDateConfirm" />
+    <!-- 筛选抽屉：日期 + 包含/排除标签 -->
+    <FilterDrawer ref="filterDrawerRef" v-model="dateFilter" @confirm="handleFilterConfirm" />
     
     <!-- 替换为 Swiper -->
     <swiper class="tabs-window" :slides-per-view="1" :space-between="0" @swiper="onSwiper"
@@ -276,6 +300,9 @@ function handleDateConfirm(dateParam: string | undefined) {
         </div>
         <v-infinite-scroll v-else color="#00796B" @load="(state) => loadMoreData(state, i)" :disabled="listMore[i]"
           class="list-view" :ref="(el) => setListRef(el, i)" @scroll="(e: Event) => handleScroll(i, e)">
+          <div v-if="hiddenCounts[i] > 0" class="hidden-tip">
+            {{ t('filter.hidden', { count: hiddenCounts[i] }) }}
+          </div>
           <div class="grid">
             <template v-for="(listItem, index) in videoList[i]" :key="listItem.id">
               <cardButton type="video" :data="{
@@ -336,6 +363,10 @@ function handleDateConfirm(dateParam: string | undefined) {
         cursor: pointer;
         color: var(--color-text-muted);
         
+        &.active {
+          color: var(--color-text-primary);
+        }
+
         &:active {
           opacity: 0.6;
         }
@@ -390,6 +421,12 @@ function handleDateConfirm(dateParam: string | undefined) {
 
     &::-webkit-scrollbar-track {
       margin: calc($top + 4px) 0 calc($bottom + 4px) 0;
+    }
+
+    .hidden-tip {
+      padding: 0 10px 8px;
+      font-size: 0.8rem;
+      color: var(--color-text-hint);
     }
 
     .grid {

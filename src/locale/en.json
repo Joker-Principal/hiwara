@@ -573,5 +573,19 @@
     "numberUnit10": "No",
     "numberUnit11": "Dc",
     "numberUnit12": "UDc"
+  },
+  "filter": {
+    "title": "Filter",
+    "includeTags": "Include tags",
+    "includeHint": "Results must match every tag; filtering is done by the server. Use lowercase tag ids with underscores, e.g. big_breasts.",
+    "excludeTags": "Exclude tags",
+    "excludeHint": "Hide results that match any of these tags; filtering happens locally.",
+    "tagInvalid": "An include tag may not exist; check the spelling (lowercase with underscores).",
+    "tagPlaceholder": "Type a tag and press Enter, e.g. furry",
+    "add": "Add",
+    "apply": "Apply",
+    "clear": "Clear filters",
+    "removeTag": "Remove tag",
+    "hidden": "{count} hidden"
   }
 }
