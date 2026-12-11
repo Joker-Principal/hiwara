@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, inject, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { lockPortraitOnMobile, lockLandscape } from '../../plugins/useOrientation'
+import { lockPortraitOnMobile, lockLandscape, lockPortrait } from '../../plugins/useOrientation'
 import { enterImmersive, exitImmersive } from '../../plugins/immersive'
 import {
   setScreenBrightness,
@@ -44,6 +44,14 @@ const emit = defineEmits<{
   (e: 'like', isLiked: boolean): void // 点赞状态变化
 }>()
 
+// 视频真实尺寸，用于按横竖屏决定播放方向与页面比例
+const videoSize = ref({ width: 0, height: 0 })
+const handleLoadedMetadata = () => {
+  const video = videoRef.value
+  if (!video) return
+  videoSize.value = { width: video.videoWidth, height: video.videoHeight }
+}
+
 const localPosterUrl = ref<string>(''); // 本地存储的poster URL
 const videoSrc = ref<string>(''); // 视频源地址
 
@@ -68,6 +76,8 @@ watch(() => props.poster, async (newPoster) => {
 // 监听 src prop 变化
 watch(() => props.src, (newSrc) => {
   if (newSrc) {
+    // 新视频尺寸未知，先重置，元数据加载后再更新
+    videoSize.value = { width: 0, height: 0 };
     videoSrc.value = newSrc;
     videoEnded.value = false; // 切换源时重置结束状态
     isState.value = 'loading' // 新源开始加载
@@ -233,8 +243,12 @@ const enterFullscreen = async () => {
     } catch (e) {
       console.error('进入沉浸模式失败:', e);
     }
-    // 锁定屏幕为横向
-    lockLandscape();
+    // 按视频真实尺寸选择方向：竖屏视频保持竖屏，横屏视频锁横屏
+    if (videoSize.value.height > videoSize.value.width) {
+      lockPortrait();
+    } else {
+      lockLandscape();
+    }
     // 请求全屏
     await videoPlayerRef.value.requestFullscreen();
     // Android 返回键由 App.vue 的 onBackButtonPress 统一拦截，不再插入假历史状态
@@ -516,6 +530,7 @@ defineExpose({ replay });
     <!-- 不在此处绑定点击暂停：控制层(control/controlFullscreen)已全屏覆盖并统一处理单击/双击，
          若视频本身再绑定 @click="togglePlay"，首次点击（尤其控制栏隐藏时）会被误判为暂停 -->
     <video ref="videoRef" :src="videoSrc" :autoplay="setup.autoPlay" playsinline
+      @loadedmetadata="handleLoadedMetadata"
       :poster="setup.autoPlay ? '../../static/img/transparent.png' : (localPosterUrl || '../../static/img/transparent.png')"></video>
     <!-- 视频暗色遮罩（播放完成时显示） -->
     <div v-if="videoEnded" class="black-overlay"></div>

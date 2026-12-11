@@ -3,7 +3,7 @@ import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Hammer from 'hammerjs'
 import { exitImmersive } from '../../plugins/immersive'
-import { lockPortraitOnMobile } from '../../plugins/useOrientation'
+import { lockPortraitOnMobile, lockPortrait, lockLandscape } from '../../plugins/useOrientation'
 import { getNetworkInfo, getBatteryInfo } from '../../plugins/deviceInfo'
 import { likeVideo, unlikeVideo, buildAria2Filename } from '../../core/api'
 import { ai, setupStore } from '../../core/store'
@@ -294,6 +294,15 @@ const handleExitFullscreen = async () => {
   }
   emit('exit')
   resetHideTimer()
+}
+
+// 手动切换全屏方向（自动判断不准时兜底）
+const rotateScreen = async () => {
+  if (window.innerWidth > window.innerHeight) {
+    await lockPortrait()
+  } else {
+    await lockLandscape()
+  }
 }
 
 // 初始化 Hammer.js
@@ -798,6 +807,9 @@ onUnmounted(() => {
         <span class="btn" @click="downloadVideo">
           <font-awesome-icon icon="fa-solid fa-download" />
         </span>
+        <span class="btn" @click="rotateScreen">
+          <font-awesome-icon icon="fa-solid fa-rotate" />
+        </span>
         <span class="btn">
           <font-awesome-icon icon="fa-solid fa-ellipsis-vertical" />
         </span>
@@ -1095,5 +1107,12 @@ onUnmounted(() => {
   z-index: 25;
   cursor: pointer;
   touch-action: none; // 阻止默认触摸行为，让 Hammer.js 接管
+}
+
+// 竖屏全屏时隐藏网络/电量/时间区域，避免顶部按钮拥挤
+@media (orientation: portrait) {
+  .top .status {
+    display: none !important;
+  }
 }
 </style>
