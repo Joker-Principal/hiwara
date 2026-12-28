@@ -10,6 +10,7 @@ import { ai, setupStore } from '../../core/store'
 import { showShortToast } from '../../core/toast'
 import { upsertDownloadCache, updateDownloadProgress } from '../../core/database'
 import { invoke } from '@tauri-apps/api/core'
+import { isSystemBarRevealSwipe } from '../../core/playerGesture'
 import customRange from './customRange.vue'
 
 const { t } = useI18n()
@@ -351,13 +352,25 @@ const setupHammerGestures = (mc: InstanceType<typeof Hammer>) => {
     // 只在触摸屏上响应，且元数据加载完成才能操作
     if (pointerType.value !== 'touch' || !props.metadataLoaded) return
 
+    const elementWidth = (ev.target as HTMLElement).offsetWidth
+    const elementHeight = (ev.target as HTMLElement).offsetHeight
+    isPanning = false
+    panType = null
+    if (isSystemBarRevealSwipe({
+      originX: ev.center.x - ev.deltaX,
+      originY: ev.center.y - ev.deltaY,
+      deltaX: ev.deltaX,
+      deltaY: ev.deltaY,
+      width: elementWidth,
+      height: elementHeight
+    })) return
+
     isPanning = true
     startX = ev.center.x
     startY = ev.center.y
     startProgress = localProgress.value
 
     // 根据起始位置确定操作类型（只判断左右区域，不判断滑动方向）
-    const elementWidth = (ev.target as HTMLElement).offsetWidth
     const isLeftSide = startX < (elementWidth / 2)
 
     // 默认先假设为左右滑动（进度调整）
