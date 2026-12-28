@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { showShortToast } from '../core/toast';
 import {
@@ -17,6 +17,7 @@ import { ai, isLogin, uid, uname } from '../core/store';
 const aiStore = ai();
 const { t } = useI18n();
 const router = useRouter();
+const route = useRoute();
 
 // 定义响应式数据
 const username = ref('');
@@ -24,6 +25,43 @@ const password = ref('');
 const usernameError = ref<string | null>(null);
 const passwordError = ref<string | null>(null);
 const loading = ref(false); // 新增：控制加载状态
+const usernameField = ref<{ $el: HTMLElement } | null>(null);
+const passwordField = ref<{ $el: HTMLElement } | null>(null);
+
+function getPostLoginRoute(): string {
+  const redirect = route.query.redirect;
+  return typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/';
+}
+
+async function navigateAfterLogin() {
+  const target = getPostLoginRoute();
+  await router.push('/');
+  if (target !== '/') {
+    await router.push(target);
+  }
+}
+
+// Android 自动填充只改 input 的 DOM 值，不触发 input 事件，v-model 不会同步
+function syncAutofillValues() {
+  const usernameInput = usernameField.value?.$el?.querySelector('input');
+  const passwordInput = passwordField.value?.$el?.querySelector('input');
+  if (usernameInput && usernameInput.value !== username.value) {
+    username.value = usernameInput.value;
+  }
+  if (passwordInput && passwordInput.value !== password.value) {
+    password.value = passwordInput.value;
+  }
+}
+
+function onUsernameBlur() {
+  syncAutofillValues();
+  usernameError.value = !username.value.trim() ? t('login.usernameRequired') : null;
+}
+
+function onPasswordBlur() {
+  syncAutofillValues();
+  passwordError.value = !password.value.trim() ? t('login.passwordRequired') : null;
+}
 
 // 验证规则
 const usernameRule = computed(() => [(v: string) => !!v || t('login.usernameRequired')]);
@@ -53,6 +91,8 @@ onMounted(() => {
 async function login() {
   // 如果正在加载中，则直接返回
   if (loading.value) return;
+
+  syncAutofillValues();
 
   // 清除之前的错误信息
   usernameError.value = null;
@@ -105,8 +145,7 @@ async function login() {
           loginStore.set(true);
           loginStore.loginVersion++;
           showShortToast(t('login.success'));
-          // 跳转到首页
-          router.push('/');
+          await navigateAfterLogin();
         } else {
           showShortToast(t('login.invalidResponse'));
         }
@@ -144,14 +183,16 @@ async function login() {
     <div class="form">
       <div class="title">{{ t('login.title') }}</div>
       <div class="input">
-        <v-text-field v-model="username" :label="t('login.usernameLabel')" color="#00796B"
+        <v-text-field ref="usernameField" v-model="username" name="username" autocomplete="username"
+          :label="t('login.usernameLabel')" color="#00796B"
           :error-messages="usernameError ? [usernameError] : []"
-          @blur="usernameError = !username.trim() ? t('login.usernameRequired') : null"></v-text-field>
+          @blur="onUsernameBlur"></v-text-field>
       </div>
       <div class="input">
-        <v-text-field v-model="password" :label="t('login.passwordLabel')" type="password" color="#00796B"
+        <v-text-field ref="passwordField" v-model="password" name="password" autocomplete="current-password"
+          :label="t('login.passwordLabel')" type="password" color="#00796B"
           :error-messages="passwordError ? [passwordError] : []"
-          @blur="passwordError = !password.trim() ? t('login.passwordRequired') : null"></v-text-field>
+          @blur="onPasswordBlur"></v-text-field>
       </div>
       <div class="submit">
         <v-btn class="btn" @click="login" color="#00796B" size="large" :loading="loading" :disabled="loading">{{ loading
