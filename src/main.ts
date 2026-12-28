@@ -38,6 +38,7 @@ import { initializeAllStores } from "./core/store";
 
 // 引入 i18n
 import { createI18nInstance, initI18nLanguage } from "./core/i18n";
+import { setupDeepLinkRouting } from "./core/deepLinks";
 
 // 检测是否为桌面端（非触摸设备）
 const isDesktop = !window.matchMedia('(pointer: coarse)').matches;
@@ -75,7 +76,8 @@ initI18nLanguage();
 
 app.mount("#app");
 
-router.isReady().then(() => {
+router.isReady().then(async () => {
+  await setupDeepLinkRouting(router);
   // 等待页面渲染和过渡动画完成后，再隐藏加载遮罩
   // 使用 requestAnimationFrame 确保 Vue 已完成首帧渲染，
   // 再等待 300ms（CSS 过渡动画时长 250ms + 缓冲）让入场动画完整播放

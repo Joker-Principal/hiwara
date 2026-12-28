@@ -209,7 +209,7 @@ const routes: Array<RouteRecordRaw & { meta?: RouteMeta }> = [
   },
   // ------end------
   {
-    path: '/webview',
+    path: '/webview/:id?',
     name: 'Webview',
     component: webviewFrame,
     meta: { transition: 'stack', componentName: 'Webview' },
@@ -273,7 +273,7 @@ router.beforeEach(async (to, from) => {
 
   // 如果未登录且目标不在公开路径列表中，重定向到登录页
   if (!isLoggedIn && !publicPaths.includes(to.path)) {
-    return '/login';
+    return { path: '/login', query: { redirect: to.fullPath } };
   }
 
   // 如果已登录且目标是登录页，重定向到首页

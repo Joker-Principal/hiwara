@@ -42,6 +42,7 @@ flate2 = "1.0"
 brotli = "6.0.0"
 tauri-plugin-dialog = "2"
 futures-util = "0.3"
+tauri-plugin-deep-link = "2"
 
 [dev-dependencies]
 # tests 里手动搭 current_thread 运行时，用来验证代理请求路径

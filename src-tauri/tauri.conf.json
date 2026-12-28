@@ -46,5 +46,21 @@
       "minSdkVersion": 24,
       "versionCode": 9
     }
+  },
+  "plugins": {
+    "deep-link": {
+      "mobile": [
+        {
+          "scheme": ["https"],
+          "host": "iwara.tv",
+          "appLink": true
+        },
+        {
+          "scheme": ["https"],
+          "host": "www.iwara.tv",
+          "appLink": true
+        }
+      ]
+    }
   }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAutoStatusBar } from '../composables/useAutoStatusBar'
@@ -501,6 +501,22 @@ const destroyWebview = async () => {
 
 onMounted(async () => {
   console.log('组件挂载，初始化 WebView')
+  await initWebview()
+})
+
+let deactivated = false
+
+onDeactivated(async () => {
+  deactivated = true
+  console.log('组件停用，清理内嵌 WebView')
+  await destroyWebview()
+})
+
+onActivated(async () => {
+  if (!deactivated) return
+  deactivated = false
+  loadState.value = 'loading'
+  console.log('组件重新激活，重新初始化 WebView')
   await initWebview()
 })
 
